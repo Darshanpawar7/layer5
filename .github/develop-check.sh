@@ -1,21 +1,30 @@
 #!/usr/bin/env bash
-# Scratch: start the development site, wait for it and fetch one page.
+# Scratch: start the development site, wait for it and fetch two pages.
 set -uo pipefail
-npx gatsby clean >/dev/null 2>&1
-npm run develop:lite >develop.log 2>&1 &
+set -m # the site gets a process group of its own, so a signal to it doesn't end this script
+trap 'echo "got SIGTERM after ${SECONDS}s"' TERM
+npm run develop:lite >develop.log 2>&1 </dev/null &
 pid=$!
 state=timeout
-for _ in $(seq 1 180); do
+until [ "$SECONDS" -gt 1020 ]; do
   sleep 5
-  if curl -sf -o page.html http://localhost:8000/ && grep -qi "<html" page.html; then
+  if curl -sf -m 120 -o page.html http://localhost:8000/ && grep -qi "<html" page.html; then
     state=ok
     break
   fi
   if ! kill -0 "$pid" 2>/dev/null; then
-    state=exited
+    wait "$pid"
+    state="exited with $?"
     break
   fi
 done
-echo "develop: $state, page of $(wc -c <page.html 2>/dev/null || echo 0) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-tail -15 develop.log
+echo "develop: $state after ${SECONDS}s, page of $(wc -c <page.html 2>/dev/null || echo 0) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+if [ "$state" = ok ]; then
+  curl -s -m 300 -o page-data.json -w "page-data: %{http_code}, %{size_download} bytes\n" http://localhost:8000/page-data/index/page-data.json | tee -a "$GITHUB_STEP_SUMMARY"
+  sleep 20
+  kill -0 "$pid" 2>/dev/null && echo "still running after 20 s" | tee -a "$GITHUB_STEP_SUMMARY"
+fi
+echo "--- end of develop.log"
+tail -40 develop.log
+kill -TERM -- "-$pid" 2>/dev/null
 [ "$state" = ok ]

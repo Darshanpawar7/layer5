@@ -1,8 +1,8 @@
-name: lmdb version proof
+name: lmdb develop proof
 
 on:
   push:
-    branches: [proof/lmdb-versions]
+    branches: [proof/lmdb-develop]
 
 permissions:
   contents: read
@@ -13,13 +13,13 @@ defaults:
 
 jobs:
   full:
-    name: full ${{ matrix.os }} lmdb ${{ matrix.lmdb }}
+    name: develop ${{ matrix.os }} lmdb ${{ matrix.lmdb }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, macos-15-intel, windows-2025]
+        os: [ubuntu-24.04]
         lmdb: ["2.5.3", "2.6.9", "2.9.4"]
     env:
       LMDB: ${{ matrix.lmdb }}
@@ -44,71 +44,16 @@ jobs:
           npm ls lmdb || true
           git diff --stat
 
-      - name: Build the preview
-        id: build
-        timeout-minutes: 60
-        env:
-          PATH_PREFIX: pr-preview/pr-1
-          GATSBY_SITE_URL: https://layer5io.github.io
-        run: |
-          begin=$(date +%s)
-          npm run build:preview 2>&1 | tee build.log
-          echo "built in $(($(date +%s) - begin)) s" | tee -a "$GITHUB_STEP_SUMMARY"
-          node .github/list-public.js | tee -a "$GITHUB_STEP_SUMMARY"
-
       - name: Development site
         if: always()
-        timeout-minutes: 18
+        timeout-minutes: 22
         run: bash .github/develop-check.sh
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: full-${{ matrix.os }}-${{ matrix.lmdb }}
+          name: develop-${{ matrix.os }}-${{ matrix.lmdb }}
           path: |
-            build.log
             develop.log
-            public-files.txt
             package-lock.json
-          retention-days: 5
-
-  hunt:
-    name: hunt lmdb ${{ matrix.lmdb }} (${{ matrix.n }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        lmdb: ["2.6.9", "2.9.4"]
-        n: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "22"
-          cache: "npm"
-
-      - name: Install
-        env:
-          LMDB: ${{ matrix.lmdb }}
-        run: |
-          npm pkg set "overrides.lmdb=$LMDB"
-          npm install --no-audit --no-fund
-          npm ls lmdb || true
-
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdb >/dev/null
-
-      - name: Build until it gets stuck
-        env:
-          ATTEMPTS: "14"
-        run: bash .github/hunt.sh
-
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: hunt-${{ matrix.lmdb }}-${{ matrix.n }}
-          path: hunt-out
           retention-days: 5
