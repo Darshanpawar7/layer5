@@ -12,15 +12,15 @@ defaults:
     shell: bash
 
 jobs:
-  full:
+  develop:
     name: develop ${{ matrix.os }} lmdb ${{ matrix.lmdb }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
-        lmdb: ["2.5.3", "2.6.9", "2.9.4"]
+        os: [macos-15, macos-15-intel, ubuntu-24.04]
+        lmdb: ["2.6.9", "2.9.4"]
     env:
       LMDB: ${{ matrix.lmdb }}
     steps:
@@ -35,25 +35,55 @@ jobs:
 
       - name: Install
         run: |
-          if [ "$LMDB" = 2.5.3 ]; then
-            npm ci --no-audit --no-fund
-          else
-            npm pkg set "overrides.lmdb=$LMDB"
-            npm install --no-audit --no-fund
-          fi
+          npm pkg set "overrides.lmdb=$LMDB"
+          npm install --no-audit --no-fund
           npm ls lmdb || true
-          git diff --stat
 
       - name: Development site
-        if: always()
-        timeout-minutes: 22
+        timeout-minutes: 55
         run: bash .github/develop-check.sh
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
           name: develop-${{ matrix.os }}-${{ matrix.lmdb }}
+          path: develop.log
+          retention-days: 5
+
+  upgrade:
+    name: upgrade ${{ matrix.os }} to lmdb ${{ matrix.lmdb }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+        lmdb: ["2.6.9", "2.9.4"]
+    env:
+      LMDB: ${{ matrix.lmdb }}
+      PATH_PREFIX: pr-preview/pr-1
+      GATSBY_SITE_URL: https://layer5io.github.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Build, upgrade, build twice more
+        timeout-minutes: 80
+        run: bash .github/upgrade-check.sh
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: upgrade-${{ matrix.os }}-${{ matrix.lmdb }}
           path: |
-            develop.log
+            build-*.log
             package-lock.json
           retention-days: 5

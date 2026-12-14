@@ -6,8 +6,9 @@ trap 'echo "got SIGTERM after ${SECONDS}s"' TERM
 npm run develop:lite >develop.log 2>&1 </dev/null &
 pid=$!
 state=timeout
-until [ "$SECONDS" -gt 1020 ]; do
+until [ "$SECONDS" -gt 2900 ]; do
   sleep 5
+  if [ "$(uname)" = Linux ] && [ $((SECONDS % 30)) -lt 5 ]; then free -m | awk -v t="$SECONDS" '/^Mem/{printf "%ss used %s MB free %s MB\n", t, $3, $7}'; fi
   if curl -sf -m 120 -o page.html http://localhost:8000/ && grep -qi "<html" page.html; then
     state=ok
     break
